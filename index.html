@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام الأسئلة الإلكتروني</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f5f5f5;
+            margin: 0;
+            padding: 20px;
+            direction: rtl;
+        }
+        .container {
+            max-width: 700px;
+            margin: 20px auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+        }
+        .question-card {
+            background: #f8f9fa;
+            padding: 25px;
+            border-radius: 10px;
+            border-right: 5px solid #3498db;
+            margin-bottom: 20px;
+        }
+        .question-text {
+            font-size: 22px;
+            color: #2c3e50;
+            margin-bottom: 25px;
+            line-height: 1.6;
+            font-weight: bold;
+        }
+        .options {
+            margin: 20px 0;
+        }
+        .option {
+            padding: 15px;
+            margin: 12px 0;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: white;
+            font-size: 16px;
+        }
+        .option:hover {
+            border-color: #3498db;
+            background: #f0f8ff;
+        }
+        .option.selected {
+            border-color: #3498db;
+            background: #e3f2fd;
+        }
+        .option.correct {
+            border-color: #27ae60;
+            background: #d5f5e3;
+        }
+        .option.incorrect {
+            border-color: #e74c3c;
+            background: #fadbd8;
+        }
+        .btn {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 5px;
+            transition: all 0.3s ease;
+        }
+        .btn:hover {
+            background: #2980b9;
+            transform: translateY(-2px);
+        }
+        .btn:disabled {
+            background: #bdc3c7;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .btn-correct {
+            background: #27ae60;
+        }
+        .btn-correct:hover {
+            background: #219653;
+        }
+        .btn-wrong {
+            background: #e74c3c;
+        }
+        .btn-wrong:hover {
+            background: #c0392b;
+        }
+        .notification {
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: bold;
+            display: none;
+            border: 2px solid;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border-color: #c3e6cb;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border-color: #f5c6cb;
+        }
+        .file-input {
+            margin: 20px 0;
+            text-align: center;
+        }
+        .progress {
+            text-align: center;
+            margin: 15px 0;
+            color: #7f8c8d;
+            font-size: 18px;
+            font-weight: bold;
+        }
+        .answer-section {
+            background: #e8f5e9;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px 0;
+            border-right: 4px solid #27ae60;
+        }
+        .controls {
+            text-align: center;
+            margin-top: 25px;
+        }
+        input[type="file"] {
+            padding: 10px;
+            margin: 10px 0;
+            border: 2px dashed #3498db;
+            border-radius: 5px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>نظام الأسئلة الإلكتروني</h1>
+        
+        <!-- تحميل الملف -->
+        <div id="uploadSection">
+            <div class="file-input">
+                <input type="file" id="excelFile" accept=".xlsx, .xls">
+                <br>
+                <button class="btn" onclick="loadQuestions()">تحميل الأسئلة</button>
+            </div>
+        </div>
+
+        <!-- عرض السؤال -->
+        <div id="questionSection" style="display: none;">
+            <div class="progress">
+                سؤال <span id="currentQ">1</span> من <span id="totalQ">0</span>
+            </div>
+            
+            <div class="question-card">
+                <div class="question-text" id="questionText">جاري تحميل السؤال...</div>
+                
+                <div class="options" id="optionsContainer">
+                    <!-- الخيارات تظهر هنا -->
+                </div>
+                
+                <div class="notification" id="notification"></div>
+                
+                <div class="answer-section" id="answerSection" style="display: none;">
+                    <strong>الإجابة الصحيحة:</strong> <span id="correctAnswerText"></span>
+                </div>
+            </div>
+            
+            <div class="controls">
+                <button class="btn" id="prevBtn" onclick="prevQuestion()" disabled>السابق</button>
+                <button class="btn btn-correct" onclick="showAnswer()">إظهار الإجابة</button>
+                <button class="btn" id="nextBtn" onclick="nextQuestion()">التالي</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let questions = [];
+        let currentQuestionIndex = 0;
+        let selectedOption = null;
+
+        // تحميل الأسئلة من ملف Excel
+        function loadQuestions() {
+            const fileInput = document.getElementById('excelFile');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                alert('يرجى اختيار ملف Excel أولاً');
+                return;
+            }
+            
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    
+                    // افترض أن الورقة الأولى تحتوي على البيانات
+                    const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+                    questions = XLSX.utils.sheet_to_json(worksheet);
+                    
+                    if (questions.length > 0) {
+                        document.getElementById('uploadSection').style.display = 'none';
+                        document.getElementById('questionSection').style.display = 'block';
+                        showQuestion();
+                    } else {
+                        alert('لم يتم العثور على أسئلة في الملف');
+                    }
+                } catch (error) {
+                    alert('حدث خطأ في قراءة الملف: ' + error.message);
+                }
+            };
+            
+            reader.onerror = function() {
+                alert('حدث خطأ في تحميل الملف');
+            };
+            
+            reader.readAsArrayBuffer(file);
+        }
+
+        // عرض السؤال الحالي
+        function showQuestion() {
+            if (currentQuestionIndex >= questions.length) {
+                alert('🎉 انتهت جميع الأسئلة!');
+                currentQuestionIndex = 0; // العودة للبداية
+            }
+
+            const question = questions[currentQuestionIndex];
+            
+            // استخدام الأسماء العربية أو الإنجليزية
+            const questionText = question.Question || question.Sؤال || question.question;
+            const option1 = question.Option1 || question.اختيار1 || question.option1;
+            const option2 = question.Option2 || question.اختيار2 || question.option2;
+            const option3 = question.Option3 || question.اختيار3 || question.option3;
+            const option4 = question.Option4 || question.اختيار4 || question.option4;
+            
+            document.getElementById('questionText').textContent = questionText;
+            document.getElementById('currentQ').textContent = currentQuestionIndex + 1;
+            document.getElementById('totalQ').textContent = questions.length;
+
+            // عرض الخيارات
+            const optionsContainer = document.getElementById('optionsContainer');
+            optionsContainer.innerHTML = '';
+
+            const options = [option1, option2, option3, option4].filter(opt => opt && opt.trim() !== '');
+
+            options.forEach((option, index) => {
+                const optionElement = document.createElement('div');
+                optionElement.className = 'option';
+                optionElement.textContent = option;
+                optionElement.onclick = () => selectOption(index, optionElement);
+                optionsContainer.appendChild(optionElement);
+            });
+
+            // إعادة تعيين الحالة
+            selectedOption = null;
+            document.getElementById('prevBtn').disabled = currentQuestionIndex === 0;
+            document.getElementById('notification').style.display = 'none';
+            document.getElementById('answerSection').style.display = 'none';
+            
+            // إزالة التلوين السابق
+            document.querySelectorAll('.option').forEach(opt => {
+                opt.classList.remove('correct', 'incorrect');
+            });
+        }
+
+        // اختيار إجابة
+        function selectOption(index, element) {
+            // إزالة التحديد من جميع الخيارات
+            document.querySelectorAll('.option').forEach(opt => {
+                opt.classList.remove('selected');
+            });
+
+            // تحديد الخيار المختار
+            element.classList.add('selected');
+            selectedOption = index;
+            
+            // التحقق من الإجابة فوراً
+            checkAnswer();
+        }
+
+        // التحقق من الإجابة
+        function checkAnswer() {
+            const question = questions[currentQuestionIndex];
+            const correctAnswer = getCorrectAnswer(question);
+            const notification = document.getElementById('notification');
+            
+            if (selectedOption === correctAnswer) {
+                notification.textContent = '✅ إجابة صحيحة!';
+                notification.className = 'notification success';
+            } else {
+                notification.textContent = '❌ إجابة خاطئة!';
+                notification.className = 'notification error';
+            }
+            
+            notification.style.display = 'block';
+        }
+
+        // الحصول على الإجابة الصحيحة (بطرق مختلفة)
+        function getCorrectAnswer(question) {
+            // تجربة جميع الأسماء المحتملة للأعمدة
+            return question.CorrectAnswer !== undefined ? parseInt(question.CorrectAnswer) :
+                   question.الإجابةالصحيحة !== undefined ? parseInt(question.الإجابةالصحيحة) :
+                   question.correctAnswer !== undefined ? parseInt(question.correctAnswer) :
+                   question.answer !== undefined ? parseInt(question.answer) : 0;
+        }
+
+        // إظهار الإجابة الصحيحة
+        function showAnswer() {
+            const question = questions[currentQuestionIndex];
+            const correctAnswerIndex = getCorrectAnswer(question);
+            
+            const options = [
+                question.Option1 || question.اختيار1 || question.option1,
+                question.Option2 || question.اختيار2 || question.option2,
+                question.Option3 || question.اختيار3 || question.option3,
+                question.Option4 || question.اختيار4 || question.option4
+            ].filter(opt => opt && opt.trim() !== '');
+            
+            if (correctAnswerIndex >= 0 && correctAnswerIndex < options.length) {
+                const correctOption = options[correctAnswerIndex];
+                
+                // عرض الإجابة الصحيحة
+                document.getElementById('correctAnswerText').textContent = correctOption;
+                document.getElementById('answerSection').style.display = 'block';
+                
+                // تلوين الإجابة الصحيحة
+                document.querySelectorAll('.option').forEach((opt, index) => {
+                    if (index === correctAnswerIndex) {
+                        opt.classList.add('correct');
+                    }
+                });
+                
+            } else {
+                alert('❌ لا توجد إجابة صحيحة محددة في البيانات');
+            }
+        }
+
+        // السؤال التالي
+        function nextQuestion() {
+            if (currentQuestionIndex < questions.length - 1) {
+                currentQuestionIndex++;
+                showQuestion();
+            } else {
+                currentQuestionIndex = 0; // العودة للبداية
+                showQuestion();
+            }
+        }
+
+        // السؤال السابق
+        function prevQuestion() {
+            if (currentQuestionIndex > 0) {
+                currentQuestionIndex--;
+                showQuestion();
+            }
+        }
+    </script>
+</body>
+</html>
